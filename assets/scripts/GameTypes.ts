@@ -1,7 +1,7 @@
 import type { Node } from 'cc';
 
-export const DESIGN_WIDTH = 960;
-export const DESIGN_HEIGHT = 640;
+export const DESIGN_WIDTH = 1280;
+export const DESIGN_HEIGHT = 720;
 export const HALF_WIDTH = DESIGN_WIDTH * 0.5;
 export const HALF_HEIGHT = DESIGN_HEIGHT * 0.5;
 export const UI_LAYER = 33554432;

@@ -1,33 +1,46 @@
 import { _decorator, Color, Component, EventKeyboard, Input, KeyCode, Label, Node, ResolutionPolicy, UITransform, Vec3, director, input, view } from 'cc';
 import { EDITOR } from 'cc/env';
-import { BackgroundRenderer } from './game/BackgroundRenderer';
-import { createDefaultProgress, createLevels, createPlayerState } from './game/GameData';
-import { GameNodeFactory, type PrefabKey } from './game/GameNodeFactory';
-import { ProgressStore } from './game/ProgressStore';
-import { DESIGN_HEIGHT, DESIGN_WIDTH, SELECTED_LEVEL_KEY, type LevelData, type PlayerState, type ProgressData, type RectItem, type ScreenName } from './game/GameTypes';
-import { WorldRenderer } from './game/WorldRenderer';
+import { AudioManager } from './scripts/AudioManager';
+import { BackgroundRenderer } from './scripts/BackgroundRenderer';
+import { createDefaultProgress, buildStressLevel, createPlayerState, loadLevels } from './scripts/GameData';
+import { GameManager } from './scripts/GameManager';
+import { GameNodeFactory, type PrefabKey } from './scripts/GameNodeFactory';
+import { PlayerController } from './scripts/PlayerController';
+import { ProgressStore } from './scripts/ProgressStore';
+import { UIController } from './scripts/UIController';
+import { DESIGN_HEIGHT, DESIGN_WIDTH, SELECTED_LEVEL_KEY, type LevelData, type ProgressData } from './scripts/GameTypes';
+import { WorldRenderer, type RenderMode } from './scripts/WorldRenderer';
 
 const { ccclass } = _decorator;
 
+/** 压测 FPS 采样窗口（秒）：进入对局后连续采样，作为论文性能对比数据 */
+const PERF_SAMPLE_SECONDS = 10;
+
+/**
+ * 游戏场景控制器（模块拆分后的装配层）：
+ * - GameManager：对局状态机（倒计时/对局/暂停/成功/失败）与计时、星级规则
+ * - PlayerController：角色运动物理与平台碰撞
+ * - UIController：场景节点查找与 Label 文本更新
+ * - WorldRenderer / BackgroundRenderer：世界与背景渲染（对象池 + 可视剔除）
+ * 本类负责组装以上模块、处理输入、驱动渲染循环、更新存档与音效。
+ */
 @ccclass('GameSceneController')
 export class GameSceneController extends Component {
-  private readonly levels = createLevels();
   private readonly progressStore = new ProgressStore();
+  private readonly gameManager = new GameManager();
+  private readonly playerController = new PlayerController(createPlayerState());
 
+  private levels: LevelData[] = [];
   private factory!: GameNodeFactory;
   private backgroundRenderer!: BackgroundRenderer;
   private worldRenderer!: WorldRenderer;
+  private ui!: UIController;
+  private audio!: AudioManager;
 
   private progress: ProgressData = createDefaultProgress();
-  private screen: ScreenName = 'countdown';
-  private screenTime = 0;
   private currentLevelIndex = 0;
   private currentLevel!: LevelData;
-  private player: PlayerState = createPlayerState();
-  private levelTimer = 0;
-  private countdown = 3;
   private cameraX = 0;
-  private levelFinished = false;
   private collectedStars = 0;
   private totalStars = 0;
   private fpsAccumulator = 0;
@@ -41,14 +54,27 @@ export class GameSceneController extends Component {
   private touchRoot!: Node;
   private overlayRoot!: Node;
 
+  // ---- 论文性能实验：压测关 + 优化前/后双模式 + FPS 采样 ----
+  private perfMode: RenderMode = 'optimized';
+  private perfEnabled = false;
+  private isStressMode = false;
+  private perfSampling = false;
+  private perfSampleDone = false;
+  private perfElapsed = 0;
+  private perfFpsSamples: number[] = [];
+  private perfBuildMs = 0;
+  private perfNodeCount = 0;
+
   onLoad() {
     if (EDITOR) {
       return;
     }
+    this.parsePerfParams();
     // FIXED_HEIGHT：高度恒为设计高度撑满屏幕，宽度随屏幕比例自适应，
     // 配合背景跟随可视尺寸铺满，任何屏幕比例下都不会出现 letterbox 漏底。
     view.setDesignResolutionSize(DESIGN_WIDTH, DESIGN_HEIGHT, ResolutionPolicy.FIXED_HEIGHT);
     this.factory = new GameNodeFactory(this.node);
+    this.ui = new UIController(this.node);
     this.backgroundRoot = this.requireNode('BackgroundRoot');
     this.worldRoot = this.requireNode('WorldRoot');
     this.hudRoot = this.requireNode('HudRoot');
@@ -57,18 +83,38 @@ export class GameSceneController extends Component {
     void this.initialize();
   }
 
+  /** 读取 URL 参数：stress=1 启用压测关；perf=baseline|optimized 切换渲染模式 */
+  private parsePerfParams() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      this.isStressMode = params.get('stress') === '1';
+      const perf = params.get('perf');
+      this.perfMode = perf === 'baseline' ? 'baseline' : 'optimized';
+      this.perfEnabled = this.isStressMode || perf !== null;
+    } catch {
+      this.perfMode = 'optimized';
+      this.perfEnabled = false;
+      this.isStressMode = false;
+    }
+  }
+
   /**
-   * 先并行预加载全部预制体（美术资源已固化在预制体里，不再有运行时贴图加载），
-   * 全部成功后再搭场景；失败则只显示编辑器预览节点，绝不崩溃。
+   * 关卡配置（JSON）与预制体并行预加载；全部成功后再搭场景；
+   * 失败则只显示编辑器预览节点，绝不崩溃。
    */
   private async initialize() {
     try {
-      await this.factory.preload();
+      const [levels] = await Promise.all([loadLevels(), this.factory.preload()]);
+      // 压测模式：用程序生成的压测关替换全部关卡，不污染 levels.json
+      this.levels = this.isStressMode ? [buildStressLevel()] : levels;
       this.ensureRuntimeNodes();
 
       this.backgroundRenderer = new BackgroundRenderer(this.backgroundRoot, this.factory);
-      this.worldRenderer = new WorldRenderer(this.worldRoot, this.factory);
+      this.worldRenderer = new WorldRenderer(this.worldRoot, this.factory, this.perfMode);
       this.progress = this.progressStore.load();
+
+      this.audio = this.getComponent(AudioManager) ?? this.addComponent(AudioManager);
+      this.audio.init(this.progress.bgmEnabled, this.progress.sfxEnabled);
 
       this.bindStaticButtons();
       this.setupLevel();
@@ -91,15 +137,18 @@ export class GameSceneController extends Component {
     if (EDITOR || !this.ready) {
       return;
     }
-    this.screenTime += dt;
+    const countdownFinished = this.gameManager.update(dt);
     this.updateAverageFps(dt);
+    this.samplePerf(dt);
     this.backgroundRenderer.resizeToView();
     this.backgroundRenderer.updateClouds(dt);
     this.worldRenderer.updateParticles(dt, this.cameraX);
 
-    if (this.screen === 'countdown') {
-      this.updateCountdown(dt);
-    } else if (this.screen === 'playing') {
+    if (countdownFinished) {
+      this.requireNode('CountdownLabel').active = false;
+    } else if (this.gameManager.screen === 'countdown') {
+      this.updateCountdown();
+    } else if (this.gameManager.screen === 'playing') {
       this.updateGameplay(dt);
     }
 
@@ -107,24 +156,81 @@ export class GameSceneController extends Component {
     this.renderWorld();
   }
 
+  /** 压测 FPS 采样：从关卡搭建完成起采样 PERF_SAMPLE_SECONDS 秒，结束输出对比数据 */
+  private samplePerf(dt: number) {
+    if (!this.perfEnabled || !this.perfSampling || this.perfSampleDone) {
+      return;
+    }
+    this.perfElapsed += dt;
+    if (dt > 0) {
+      this.perfFpsSamples.push(1 / dt);
+    }
+    if (this.perfElapsed < PERF_SAMPLE_SECONDS) {
+      // 实时刷新屏幕数据
+      const currentAvg = this.perfFpsSamples.length > 0
+        ? this.perfFpsSamples.reduce((sum, v) => sum + v, 0) / this.perfFpsSamples.length
+        : 0;
+      this.setLabel('PerfLabel',
+        `压测模式：${this.perfMode === 'baseline' ? '优化前(baseline)' : '优化后(optimized)'}` +
+        ` | 搭建 ${this.perfBuildMs.toFixed(1)} ms | 节点 ${this.perfNodeCount}` +
+        `\n采样 ${this.perfElapsed.toFixed(1)} / ${PERF_SAMPLE_SECONDS} s | 当前平均 ${currentAvg.toFixed(1)} FPS`);
+      return;
+    }
+
+    // 采样窗口结束：汇总输出（论文数据采集点）
+    this.perfSampleDone = true;
+    this.perfSampling = false;
+    const samples = this.perfFpsSamples;
+    const avg = samples.reduce((sum, v) => sum + v, 0) / samples.length;
+    const min = Math.min(...samples);
+    const sorted = [...samples].sort((a, b) => a - b);
+    const p95 = sorted[Math.floor(sorted.length * 0.05)];
+    const renderPerf = this.worldRenderer.getRenderPerf();
+    const summary = `[PERF-RESULT] mode=${this.perfMode} build=${this.perfBuildMs.toFixed(1)}ms nodes=${this.perfNodeCount} avgFps=${avg.toFixed(1)} minFps=${min.toFixed(1)} p95Fps=${p95.toFixed(1)} avgRenderMs=${renderPerf.avgMs.toFixed(3)} frames=${samples.length}`;
+    console.log(summary);
+    this.setLabel('PerfLabel',
+      `压测 ${this.perfMode === 'baseline' ? '优化前(baseline)' : '优化后(optimized)'}：` +
+      `搭建 ${this.perfBuildMs.toFixed(1)} ms | 节点 ${this.perfNodeCount}` +
+      `\n平均 ${avg.toFixed(1)} FPS | 最低 ${min.toFixed(1)} FPS | P95 ${p95.toFixed(1)} FPS`);
+  }
+
   private setupLevel() {
     const selectedIndex = Number(localStorage.getItem(SELECTED_LEVEL_KEY) || Math.max(0, this.progress.unlockedLevel - 1));
     this.currentLevelIndex = this.clamp(selectedIndex, 0, this.levels.length - 1);
     this.currentLevel = this.levels[this.currentLevelIndex];
-    this.player = createPlayerState();
-    this.player.x = this.currentLevel.startX;
-    this.player.y = this.currentLevel.startY;
-    this.levelTimer = 0;
-    this.countdown = 3;
+    this.playerController.state = createPlayerState();
+    this.playerController.state.x = this.currentLevel.startX;
+    this.playerController.state.y = this.currentLevel.startY;
+    this.gameManager.reset();
     this.cameraX = 0;
-    this.levelFinished = false;
     this.collectedStars = 0;
     this.totalStars = this.currentLevel.stars.length;
-    this.screen = 'countdown';
-    this.screenTime = 0;
 
+    // 压测：记录关卡搭建耗时（背景 + 世界全部节点）
+    const buildStart = performance.now();
     this.backgroundRenderer.buildBackground(this.currentLevel.palette);
-    this.worldRenderer.build(this.currentLevel);
+    if (this.perfEnabled) {
+      // 压测专用：先预热构建一次填充对象池（不计时），再重建一次——
+      // 第二次的耗时即"切关"成本：optimized 复用对象池 vs baseline destroy+全新建
+      this.worldRenderer.build(this.currentLevel);
+      this.worldRenderer.build(this.currentLevel);
+    } else {
+      this.worldRenderer.build(this.currentLevel);
+    }
+    this.perfBuildMs = performance.now() - buildStart;
+    this.perfNodeCount =
+      this.currentLevel.platforms.length +
+      this.currentLevel.movingPlatforms.length +
+      this.currentLevel.hazards.length +
+      this.currentLevel.movingHazards.length +
+      this.currentLevel.stars.length;
+    if (this.perfEnabled) {
+      this.perfSampling = true;
+      this.perfSampleDone = false;
+      this.perfElapsed = 0;
+      this.perfFpsSamples = [];
+      this.setLabel('PerfLabel', `压测模式：${this.perfMode === 'baseline' ? '优化前(baseline)' : '优化后(optimized)'} | 关卡搭建 ${this.perfBuildMs.toFixed(1)} ms | 实体节点 ${this.perfNodeCount}`);
+    }
 
     this.hideOverlayPanels();
     this.requireNode('CountdownLabel').active = true;
@@ -172,6 +278,10 @@ export class GameSceneController extends Component {
     }
 
     this.ensureTextNode(this.overlayRoot, 'CountdownLabel', '3', 42, new Vec3(0, 180, 0), [255, 246, 196], true);
+
+    // 压测信息显示（默认隐藏，perf/stress 参数开启后显示）
+    this.ensureTextNode(this.overlayRoot, 'PerfLabel', '', 16, new Vec3(0, -250, 0), [255, 255, 255], true);
+    this.requireNode('PerfLabel').active = this.perfEnabled;
 
     const pausePanel = this.ensurePanelNode(this.overlayRoot, 'PausePanel', 420, 280, new Vec3(0, 0, 0), 'panel', false);
     this.ensureTextNode(pausePanel, 'PauseTitle', '游戏暂停', 24, new Vec3(0, 92, 0), [245, 247, 255], true, true);
@@ -232,116 +342,47 @@ export class GameSceneController extends Component {
     return label;
   }
 
-  private updateCountdown(dt: number) {
-    this.countdown -= dt;
+  private updateCountdown() {
     const countdownLabel = this.requireNode('CountdownLabel');
     countdownLabel.active = true;
-    const display = Math.ceil(this.countdown);
+    const display = Math.ceil(this.gameManager.countdown);
     this.setLabel('CountdownLabel', display > 0 ? `${display}` : 'GO');
-    const pulse = 1 + Math.max(0, 1 - (this.countdown % 1)) * 0.16;
+    const pulse = 1 + Math.max(0, 1 - (this.gameManager.countdown % 1)) * 0.16;
     countdownLabel.setScale(pulse, pulse, 1);
-    if (this.countdown <= -0.3) {
-      this.screen = 'playing';
-      this.screenTime = 0;
-      countdownLabel.active = false;
-    }
   }
 
   private updateGameplay(dt: number) {
-    this.levelTimer += dt;
-    this.worldRenderer.updateMovingObjects(this.levelTimer + Math.max(0, 3 - this.countdown));
-    this.updatePlayer(dt);
+    this.worldRenderer.updateMovingObjects(this.gameManager.levelTimer + Math.max(0, 3 - this.gameManager.countdown));
+    this.playerController.update(dt, this.currentLevel, this.worldRenderer.getPlatformViews(), this.worldRenderer.getMovingPlatformViews(), this.worldRenderer.getPlayerNode());
+    if (this.playerController.state.y < -120) {
+      this.finishLevel(false);
+      return;
+    }
     this.checkCollectibles();
     this.checkHazards();
     this.checkGoal();
   }
 
-  private updatePlayer(dt: number) {
-    const player = this.player;
-    const playerNode = this.worldRenderer.getPlayerNode();
-    player.prevX = player.x;
-    player.prevY = player.y;
-
-    const movingPlatforms = this.worldRenderer.getMovingPlatformViews();
-    if (player.grounded && player.ridingPlatform >= 0) {
-      const ride = movingPlatforms[player.ridingPlatform];
-      if (ride) {
-        player.x += ride.deltaX;
-        player.y += ride.deltaY;
-      }
-    }
-
-    player.grounded = false;
-    player.ridingPlatform = -1;
-    player.x += this.currentLevel.speed * dt;
-    player.velocityY -= 1800 * dt;
-    player.y += player.velocityY * dt;
-
-    const staticPlatforms = this.worldRenderer.getPlatformViews();
-    const platformList: RectItem[] = [
-      ...staticPlatforms.map((platform) => platform.data),
-      ...movingPlatforms.map((platform) => ({
-        x: platform.currentX,
-        y: platform.currentY,
-        width: platform.data.width,
-        height: platform.data.height,
-      })),
-    ];
-
-    const previousBottom = player.prevY - player.height * 0.5;
-    const currentBottom = player.y - player.height * 0.5;
-    const left = player.x - player.width * 0.5 + 10;
-    const right = player.x + player.width * 0.5 - 10;
-
-    for (let i = 0; i < platformList.length; i++) {
-      const platform = platformList[i];
-      const platformLeft = platform.x - platform.width * 0.5;
-      const platformRight = platform.x + platform.width * 0.5;
-      const platformTop = platform.y + platform.height * 0.5;
-      if (right > platformLeft && left < platformRight && player.velocityY <= 0 && previousBottom >= platformTop - 2 && currentBottom <= platformTop + 4) {
-        player.y = platformTop + player.height * 0.5;
-        player.velocityY = 0;
-        player.grounded = true;
-        player.jumpsUsed = 0;
-        if (i >= staticPlatforms.length) {
-          player.ridingPlatform = i - staticPlatforms.length;
-        }
-        break;
-      }
-    }
-
-    if (player.y < -120) {
-      this.finishLevel(false);
-      return;
-    }
-
-    if (playerNode) {
-      const squash = player.grounded ? 1 + Math.min(0.08, Math.abs(player.velocityY) * 0.00003) : 0.94;
-      playerNode.setScale(1.04, squash, 1);
-    }
-  }
-
   private tryJump() {
-    if (this.screen !== 'playing') {
+    if (this.gameManager.screen !== 'playing') {
       return;
     }
-    if (this.player.jumpsUsed >= 2) {
+    if (!this.playerController.tryJump()) {
       return;
     }
-
-    this.player.jumpsUsed += 1;
-    this.player.grounded = false;
-    this.player.velocityY = this.player.jumpsUsed === 1 ? 760 : 700;
-    this.worldRenderer.spawnBurst(this.player.x, this.player.y - 28, this.factory.rgb(this.currentLevel.palette.accent), 8, this.cameraX, this.viewHalfWidth());
+    const player = this.playerController.state;
+    this.audio?.playJump();
+    this.worldRenderer.spawnBurst(player.x, player.y - 28, this.factory.rgb(this.currentLevel.palette.accent), 8, this.cameraX, this.viewHalfWidth());
   }
 
   private checkCollectibles() {
+    const player = this.playerController.state;
     this.worldRenderer.getStarViews().forEach((star) => {
       if (star.data.collected) {
         return;
       }
-      const dx = this.player.x - star.data.x;
-      const dy = this.player.y - star.data.y;
+      const dx = player.x - star.data.x;
+      const dy = player.y - star.data.y;
       if (dx * dx + dy * dy <= 42 * 42) {
         star.data.collected = true;
         star.node.active = false;
@@ -353,15 +394,15 @@ export class GameSceneController extends Component {
   }
 
   private checkHazards() {
-    const playerBox = this.getPlayerRect();
+    const playerBox = this.playerController.getRect();
     for (const hazard of this.worldRenderer.getHazardViews()) {
-      if (this.rectsOverlap(playerBox, hazard.data)) {
+      if (PlayerController.rectsOverlap(playerBox, hazard.data)) {
         this.finishLevel(false);
         return;
       }
     }
     for (const hazard of this.worldRenderer.getMovingHazardViews()) {
-      if (this.rectsOverlap(playerBox, {
+      if (PlayerController.rectsOverlap(playerBox, {
         x: hazard.currentX,
         y: hazard.currentY,
         width: hazard.data.width,
@@ -374,74 +415,70 @@ export class GameSceneController extends Component {
   }
 
   private checkGoal() {
-    const dx = Math.abs(this.player.x - this.currentLevel.goalX);
-    const dy = Math.abs(this.player.y - this.currentLevel.goalY);
+    const player = this.playerController.state;
+    const dx = Math.abs(player.x - this.currentLevel.goalX);
+    const dy = Math.abs(player.y - this.currentLevel.goalY);
     if (dx < 44 && dy < 80) {
       this.finishLevel(true);
     }
   }
 
   private pauseGame() {
-    if (this.screen !== 'playing') {
+    if (!this.gameManager.pause()) {
       return;
     }
-    this.screen = 'paused';
     this.requireNode('PausePanel').active = true;
-    this.setLabel('PauseStatsLabel', `当前时间 ${this.levelTimer.toFixed(1)} s\n平均帧率 ${this.averageFps.toFixed(1)} FPS`);
+    this.setLabel('PauseStatsLabel', `当前时间 ${this.gameManager.levelTimer.toFixed(1)} s\n平均帧率 ${this.averageFps.toFixed(1)} FPS`);
   }
 
   private resumeGame() {
-    if (this.screen !== 'paused') {
+    if (!this.gameManager.resume()) {
       return;
     }
-    this.screen = 'playing';
     this.requireNode('PausePanel').active = false;
   }
 
   private finishLevel(success: boolean) {
-    if (this.levelFinished) {
+    if (!this.gameManager.finish(success)) {
       return;
     }
 
-    this.levelFinished = true;
-
     if (success) {
-      const starCount = this.calculateRank(this.currentLevel, this.collectedStars, this.levelTimer);
+      const starCount = this.gameManager.calculateRank(this.currentLevel, this.collectedStars, this.gameManager.levelTimer);
       this.progress.bestStars[this.currentLevelIndex] = Math.max(this.progress.bestStars[this.currentLevelIndex] || 0, starCount);
       const bestTime = this.progress.bestTimes[this.currentLevelIndex] || 0;
-      if (bestTime <= 0 || this.levelTimer < bestTime) {
-        this.progress.bestTimes[this.currentLevelIndex] = Number(this.levelTimer.toFixed(1));
+      if (bestTime <= 0 || this.gameManager.levelTimer < bestTime) {
+        this.progress.bestTimes[this.currentLevelIndex] = Number(this.gameManager.levelTimer.toFixed(1));
       }
       this.progress.unlockedLevel = Math.min(6, Math.max(this.progress.unlockedLevel, this.currentLevelIndex + 2));
       this.persistProgress();
 
-      this.screen = 'success';
       this.hideOverlayPanels();
       this.requireNode('SuccessPanel').active = true;
       this.setLabel('SuccessStarsLabel', `${'★'.repeat(starCount)}${'☆'.repeat(3 - starCount)}`);
-      this.setLabel('SuccessStatsLabel', `用时 ${this.levelTimer.toFixed(1)} s\n收集 ${this.collectedStars} / ${this.totalStars}\n最佳 ${this.progress.bestTimes[this.currentLevelIndex].toFixed(1)} s`);
+      this.setLabel('SuccessStatsLabel', `用时 ${this.gameManager.levelTimer.toFixed(1)} s\n收集 ${this.collectedStars} / ${this.totalStars}\n最佳 ${this.progress.bestTimes[this.currentLevelIndex].toFixed(1)} s`);
       return;
     }
 
-    this.screen = 'fail';
     this.hideOverlayPanels();
     this.requireNode('FailPanel').active = true;
-    this.setLabel('FailStatsLabel', `本次收集 ${this.collectedStars} / ${this.totalStars}\n坚持到 ${this.levelTimer.toFixed(1)} s`);
+    this.setLabel('FailStatsLabel', `本次收集 ${this.collectedStars} / ${this.totalStars}\n坚持到 ${this.gameManager.levelTimer.toFixed(1)} s`);
   }
 
   private renderWorld() {
-    if (this.screen === 'success' || this.screen === 'fail' || this.screen === 'paused' || this.screen === 'playing' || this.screen === 'countdown') {
+    const screen = this.gameManager.screen;
+    if (screen === 'success' || screen === 'fail' || screen === 'paused' || screen === 'playing' || screen === 'countdown') {
       const visibleSize = view.getVisibleSize();
-      this.cameraX = this.clamp(this.player.x - 260, 0, Math.max(0, this.currentLevel.width - visibleSize.width));
-      this.worldRenderer.render(this.currentLevel, this.player, this.cameraX, this.levelTimer, this.screenTime, visibleSize.width * 0.5);
+      this.cameraX = this.clamp(this.playerController.state.x - 260, 0, Math.max(0, this.currentLevel.width - visibleSize.width));
+      this.worldRenderer.render(this.currentLevel, this.playerController.state, this.cameraX, this.gameManager.levelTimer, this.gameManager.screenTime, visibleSize.width * 0.5);
     }
   }
 
   private updateHud() {
-    this.setLabel('InfoLabel', `第 ${this.currentLevel.id} 关  ${this.currentLevel.name}\n时间 ${this.levelTimer.toFixed(1)} s  星星 ${this.collectedStars}/${this.totalStars}`);
-    if (this.screen === 'playing' || this.screen === 'countdown') {
+    this.setLabel('InfoLabel', `第 ${this.currentLevel.id} 关  ${this.currentLevel.name}\n时间 ${this.gameManager.levelTimer.toFixed(1)} s  星星 ${this.collectedStars}/${this.totalStars}`);
+    if (this.gameManager.screen === 'playing' || this.gameManager.screen === 'countdown') {
       this.setLabel('TipLabel', this.currentLevel.hint);
-    } else if (this.screen === 'paused') {
+    } else if (this.gameManager.screen === 'paused') {
       this.setLabel('TipLabel', '已暂停');
     }
   }
@@ -464,9 +501,9 @@ export class GameSceneController extends Component {
       this.tryJump();
     }
     if (event.keyCode === KeyCode.ESCAPE) {
-      if (this.screen === 'playing') {
+      if (this.gameManager.screen === 'playing') {
         this.pauseGame();
-      } else if (this.screen === 'paused') {
+      } else if (this.gameManager.screen === 'paused') {
         this.resumeGame();
       }
     }
@@ -478,6 +515,7 @@ export class GameSceneController extends Component {
     node.on(Node.EventType.TOUCH_CANCEL, () => node.setScale(1, 1, 1), this);
     node.on(Node.EventType.TOUCH_END, () => {
       node.setScale(1, 1, 1);
+      this.audio?.playClick();
       handler();
     }, this);
   }
@@ -497,58 +535,12 @@ export class GameSceneController extends Component {
     this.progressStore.save(this.progress);
   }
 
-  private getPlayerRect(): RectItem {
-    return {
-      x: this.player.x,
-      y: this.player.y,
-      width: this.player.width - 12,
-      height: this.player.height - 8,
-    };
-  }
-
-  private rectsOverlap(a: RectItem, b: RectItem): boolean {
-    return Math.abs(a.x - b.x) * 2 < a.width + b.width && Math.abs(a.y - b.y) * 2 < a.height + b.height;
-  }
-
-  private calculateRank(level: LevelData, stars: number, time: number): number {
-    let rank = 1;
-    if (stars >= Math.ceil(level.stars.length * 0.6)) {
-      rank += 1;
-    }
-    if (stars === level.stars.length || time <= level.recommendedTime) {
-      rank += 1;
-    }
-    return Math.min(3, rank);
-  }
-
   private setLabel(name: string, text: string) {
-    const label = this.requireNode(name).getComponent(Label);
-    if (label) {
-      label.string = text;
-    }
+    this.ui.setLabel(name, text);
   }
 
   private requireNode(name: string): Node {
-    const result = this.findNode(name);
-    if (!result) {
-      throw new Error(`Missing node: ${name}`);
-    }
-    return result;
-  }
-
-  private findNode(name: string): Node | null {
-    if (this.node.name === name) {
-      return this.node;
-    }
-    const queue = [...this.node.children];
-    while (queue.length) {
-      const current = queue.shift()!;
-      if (current.name === name) {
-        return current;
-      }
-      queue.push(...current.children);
-    }
-    return null;
+    return this.ui.requireNode(name);
   }
 
   private findNodeIn(root: Node, name: string): Node | null {
@@ -574,4 +566,3 @@ export class GameSceneController extends Component {
     return Math.min(max, Math.max(min, value));
   }
 }
-

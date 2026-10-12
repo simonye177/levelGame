@@ -1,12 +1,14 @@
 import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, UITransform, director, resources } from 'cc';
-import { ProgressStore } from './game/ProgressStore';
-import { SELECTED_LEVEL_KEY } from './game/GameTypes';
+import { AudioManager } from './scripts/AudioManager';
+import { ProgressStore } from './scripts/ProgressStore';
+import { SELECTED_LEVEL_KEY } from './scripts/GameTypes';
 
 const { ccclass } = _decorator;
 
 @ccclass('MainMenuScene')
 export class MainMenuScene extends Component {
   private readonly progressStore = new ProgressStore();
+  private audio!: AudioManager;
 
   onLoad() {
     this.loadGeneratedMenuBackdrop();
@@ -17,9 +19,13 @@ export class MainMenuScene extends Component {
     this.loadGeneratedButtonArt('SfxButton', 'art/button-secondary');
     const progress = this.progressStore.load();
 
-    this.setLabelText('ProgressLabel', `当前进度：已解锁 ${progress.unlockedLevel} / 6 关`);
-    this.setLabelText('BgmLabel', `BGM：${progress.bgmEnabled ? '开' : '关'}`);
-    this.setLabelText('SfxLabel', `音效：${progress.sfxEnabled ? '开' : '关'}`);
+    this.audio = this.getComponent(AudioManager) ?? this.addComponent(AudioManager);
+    this.audio.init(progress.bgmEnabled, progress.sfxEnabled);
+
+    const persistenceTip = this.progressStore.persistent ? '' : '（隐私模式，进度不会保存）';
+    this.setLabelText('ProgressLabel', `当前进度：已解锁 ${progress.unlockedLevel} / 6 关${persistenceTip}`);
+    this.setButtonText('BgmButton', `BGM：${progress.bgmEnabled ? '开' : '关'}`);
+    this.setButtonText('SfxButton', `音效：${progress.sfxEnabled ? '开' : '关'}`);
 
     this.bindButton('StartButton', () => {
       localStorage.setItem(SELECTED_LEVEL_KEY, String(Math.max(0, progress.unlockedLevel - 1)));
@@ -33,13 +39,15 @@ export class MainMenuScene extends Component {
     this.bindButton('BgmButton', () => {
       progress.bgmEnabled = !progress.bgmEnabled;
       this.progressStore.save(progress);
-      this.setLabelText('BgmLabel', `BGM：${progress.bgmEnabled ? '开' : '关'}`);
+      this.setButtonText('BgmButton', `BGM：${progress.bgmEnabled ? '开' : '关'}`);
+      this.audio.setBgmEnabled(progress.bgmEnabled);
     });
 
     this.bindButton('SfxButton', () => {
       progress.sfxEnabled = !progress.sfxEnabled;
       this.progressStore.save(progress);
-      this.setLabelText('SfxLabel', `音效：${progress.sfxEnabled ? '开' : '关'}`);
+      this.setButtonText('SfxButton', `音效：${progress.sfxEnabled ? '开' : '关'}`);
+      this.audio.setSfxEnabled(progress.sfxEnabled);
     });
   }
 
@@ -90,6 +98,7 @@ export class MainMenuScene extends Component {
     node.on(Node.EventType.TOUCH_CANCEL, () => node.setScale(1, 1, 1), this);
     node.on(Node.EventType.TOUCH_END, () => {
       node.setScale(1, 1, 1);
+      this.audio?.playClick();
       handler();
     }, this);
   }
@@ -97,6 +106,15 @@ export class MainMenuScene extends Component {
   private setLabelText(name: string, text: string) {
     const labelNode = this.findNode(name);
     const label = labelNode?.getComponent(Label);
+    if (label) {
+      label.string = text;
+    }
+  }
+
+  /** 更新按钮皮肤节点里的 Label 子节点（BGM/音效开关等按钮文字） */
+  private setButtonText(buttonName: string, text: string) {
+    const button = this.node.getChildByName(buttonName);
+    const label = button?.getChildByName('Label')?.getComponent(Label);
     if (label) {
       label.string = text;
     }

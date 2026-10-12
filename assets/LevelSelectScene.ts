@@ -1,19 +1,36 @@
 import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame, UITransform, Vec3, director, resources } from 'cc';
-import { createLevels } from './game/GameData';
-import { ProgressStore } from './game/ProgressStore';
-import { SELECTED_LEVEL_KEY, UI_LAYER } from './game/GameTypes';
+import { AudioManager } from './scripts/AudioManager';
+import { loadLevels } from './scripts/GameData';
+import { ProgressStore } from './scripts/ProgressStore';
+import { SELECTED_LEVEL_KEY, UI_LAYER, type LevelData, type ProgressData } from './scripts/GameTypes';
 
 const { ccclass } = _decorator;
 
 @ccclass('LevelSelectScene')
 export class LevelSelectScene extends Component {
-  private readonly levels = createLevels();
+  private levels: LevelData[] = [];
   private readonly progressStore = new ProgressStore();
+  private audio!: AudioManager;
 
   onLoad() {
     this.loadGeneratedBackdrop();
     const progress = this.progressStore.load();
 
+    this.audio = this.getComponent(AudioManager) ?? this.addComponent(AudioManager);
+    this.audio.init(progress.bgmEnabled, progress.sfxEnabled);
+
+    // 关卡配置从 JSON 异步加载后再构建关卡按钮
+    void this.buildLevelButtons(progress);
+
+    const backButton = this.node.getChildByName('BackButton');
+    if (backButton) {
+      this.loadButtonArt(backButton, 'art/button-secondary');
+      this.bindButton(backButton, () => director.loadScene('main'));
+    }
+  }
+
+  private async buildLevelButtons(progress: ProgressData) {
+    this.levels = await loadLevels();
     for (let index = 0; index < this.levels.length; index++) {
       const level = this.levels[index];
       const unlocked = index + 1 <= progress.unlockedLevel;
@@ -49,12 +66,6 @@ export class LevelSelectScene extends Component {
           director.loadScene('Game');
         });
       }
-    }
-
-    const backButton = this.node.getChildByName('BackButton');
-    if (backButton) {
-      this.loadButtonArt(backButton, 'art/button-secondary');
-      this.bindButton(backButton, () => director.loadScene('main'));
     }
   }
 
@@ -104,6 +115,7 @@ export class LevelSelectScene extends Component {
     node.on(Node.EventType.TOUCH_CANCEL, () => node.setScale(1, 1, 1), this);
     node.on(Node.EventType.TOUCH_END, () => {
       node.setScale(1, 1, 1);
+      this.audio?.playClick();
       handler();
     }, this);
   }
