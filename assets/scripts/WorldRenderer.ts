@@ -83,6 +83,8 @@ export class WorldRenderer {
   private platformXs: number[] = [];
   private hazardXs: number[] = [];
   private starXs: number[] = [];
+  private platformHalfWidth = 0;
+  private hazardHalfWidth = 0;
   private platformRange = { start: 0, end: 0 };
   private hazardRange = { start: 0, end: 0 };
   private starRange = { start: 0, end: 0 };
@@ -140,6 +142,8 @@ export class WorldRenderer {
     this.platformXs = this.platformViews.map((v) => v.data.x);
     this.hazardXs = this.hazardViews.map((v) => v.data.x);
     this.starXs = this.starViews.map((v) => v.data.x);
+    this.platformHalfWidth = this.platformViews.reduce((max, v) => Math.max(max, v.data.width * 0.5), 0);
+    this.hazardHalfWidth = this.hazardViews.reduce((max, v) => Math.max(max, v.data.width * 0.5), 0);
     this.platformRange.start = 0;
     this.platformRange.end = 0;
     this.hazardRange.start = 0;
@@ -264,15 +268,15 @@ export class WorldRenderer {
         star.node.active = true;
       });
     } else {
-      // 优化后：二分定位可视区间，只更新可视对象；区间外对象通过上次激活区间差集关闭
-      const camLeft = cameraX - viewHalfWidth - CULL_MARGIN;
-      const camRight = cameraX + viewHalfWidth + CULL_MARGIN;
+      // cameraX 是视口左边界；按完整视口和物体宽度筛选，避免右半屏平台被提前剔除。
+      const camLeft = cameraX - CULL_MARGIN;
+      const camRight = cameraX + viewHalfWidth * 2 + CULL_MARGIN;
 
       this.renderSorted(
         this.platformViews,
         this.platformXs,
-        camLeft,
-        camRight,
+        camLeft - this.platformHalfWidth,
+        camRight + this.platformHalfWidth,
         (platform) => {
           this.positionWorldNode(platform.node, platform.data.x, platform.data.y, cameraX, viewHalfWidth);
           platform.node.active = true;
@@ -292,8 +296,8 @@ export class WorldRenderer {
       this.renderSorted(
         this.hazardViews,
         this.hazardXs,
-        camLeft,
-        camRight,
+        camLeft - this.hazardHalfWidth,
+        camRight + this.hazardHalfWidth,
         (hazard) => {
           this.positionWorldNode(hazard.node, hazard.data.x, hazard.data.y, cameraX, viewHalfWidth);
           hazard.node.active = true;
@@ -309,8 +313,8 @@ export class WorldRenderer {
       this.renderSorted(
         this.starViews,
         this.starXs,
-        camLeft,
-        camRight,
+        camLeft - 20,
+        camRight + 20,
         (star, index) => {
           if (star.data.collected) {
             star.node.active = false;
