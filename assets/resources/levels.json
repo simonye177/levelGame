@@ -42,16 +42,16 @@
       ],
       "movingHazards": [],
       "stars": [
-        { "x": 470, "y": 208 },
-        { "x": 950, "y": 180 },
-        { "x": 1490, "y": 182 },
-        { "x": 2060, "y": 230 }
+        { "x": 470, "y": 185 },
+        { "x": 950, "y": 165 },
+        { "x": 1490, "y": 165 },
+        { "x": 2060, "y": 225 }
       ]
     },
     {
       "id": 2,
       "name": "桥影追风",
-      "hint": "出现了第一组移动平台，等它靠近时起跳更稳。",
+      "hint": "用往返平台跨过断桥，落脚后再向下一段起跳。",
       "width": 2800,
       "recommendedTime": 26,
       "startX": 100,
@@ -74,16 +74,16 @@
       "platforms": [
         { "x": 150, "y": 100, "width": 300, "height": 44 },
         { "x": 470, "y": 126, "width": 180, "height": 38 },
-        { "x": 840, "y": 100, "width": 180, "height": 42 },
+        { "x": 930, "y": 100, "width": 180, "height": 42 },
         { "x": 1140, "y": 160, "width": 160, "height": 38 },
-        { "x": 1520, "y": 100, "width": 220, "height": 42 },
+        { "x": 1610, "y": 100, "width": 220, "height": 42 },
         { "x": 1850, "y": 146, "width": 170, "height": 38 },
         { "x": 2210, "y": 108, "width": 190, "height": 42 },
         { "x": 2520, "y": 184, "width": 220, "height": 42 }
       ],
       "movingPlatforms": [
-        { "x": 650, "y": 154, "width": 140, "height": 34, "rangeX": 70, "rangeY": 0, "speed": 1.5, "phase": 0.3 },
-        { "x": 1340, "y": 212, "width": 130, "height": 34, "rangeX": 90, "rangeY": 18, "speed": 1.2, "phase": 1.1 }
+        { "x": 700, "y": 154, "width": 140, "height": 34, "rangeX": 45, "rangeY": 0, "speed": 1.5, "phase": 0.3 },
+        { "x": 1340, "y": 185, "width": 130, "height": 34, "rangeX": 50, "rangeY": 18, "speed": 1.2, "phase": 1.1 }
       ],
       "hazards": [
         { "x": 1010, "y": 130, "width": 84, "height": 28 },
@@ -91,9 +91,9 @@
       ],
       "movingHazards": [],
       "stars": [
-        { "x": 650, "y": 228 },
+        { "x": 700, "y": 210 },
         { "x": 1140, "y": 218 },
-        { "x": 1520, "y": 182 },
+        { "x": 1610, "y": 165 },
         { "x": 2210, "y": 184 },
         { "x": 2520, "y": 252 }
       ]
@@ -128,13 +128,13 @@
         { "x": 1100, "y": 170, "width": 160, "height": 38 },
         { "x": 1460, "y": 100, "width": 190, "height": 42 },
         { "x": 1800, "y": 168, "width": 170, "height": 38 },
-        { "x": 2170, "y": 116, "width": 190, "height": 42 },
+        { "x": 2280, "y": 116, "width": 190, "height": 42 },
         { "x": 2510, "y": 196, "width": 170, "height": 38 },
         { "x": 2870, "y": 100, "width": 220, "height": 42 },
         { "x": 3060, "y": 200, "width": 180, "height": 42 }
       ],
       "movingPlatforms": [
-        { "x": 2050, "y": 222, "width": 120, "height": 34, "rangeX": 82, "rangeY": 0, "speed": 1.7, "phase": 1.6 }
+        { "x": 2030, "y": 222, "width": 130, "height": 34, "rangeX": 55, "rangeY": 0, "speed": 1.7, "phase": 1.6 }
       ],
       "hazards": [
         { "x": 920, "y": 130, "width": 84, "height": 28 },
@@ -143,11 +143,11 @@
       ],
       "movingHazards": [],
       "stars": [
-        { "x": 620, "y": 286 },
+        { "x": 620, "y": 390 },
         { "x": 1100, "y": 228 },
-        { "x": 1800, "y": 226 },
+        { "x": 2030, "y": 280 },
         { "x": 2510, "y": 252 },
-        { "x": 3060, "y": 274 }
+        { "x": 2940, "y": 170 }
       ]
     },
     {
@@ -177,16 +177,16 @@
         { "x": 160, "y": 100, "width": 300, "height": 44 },
         { "x": 520, "y": 146, "width": 160, "height": 38 },
         { "x": 1120, "y": 100, "width": 190, "height": 42 },
+        { "x": 1450, "y": 172, "width": 160, "height": 38 },
         { "x": 1710, "y": 152, "width": 180, "height": 38 },
         { "x": 2320, "y": 100, "width": 220, "height": 42 },
+        { "x": 2680, "y": 172, "width": 160, "height": 38 },
         { "x": 2940, "y": 176, "width": 180, "height": 38 },
-        { "x": 3480, "y": 100, "width": 180, "height": 42 }
+        { "x": 3480, "y": 182, "width": 180, "height": 42 }
       ],
       "movingPlatforms": [
         { "x": 760, "y": 188, "width": 120, "height": 34, "rangeX": 90, "rangeY": 0, "speed": 1.8, "phase": 0.1 },
-        { "x": 1450, "y": 216, "width": 130, "height": 34, "rangeX": 0, "rangeY": 48, "speed": 1.6, "phase": 0.7 },
         { "x": 2020, "y": 208, "width": 130, "height": 34, "rangeX": 96, "rangeY": 0, "speed": 1.5, "phase": 1.9 },
-        { "x": 2680, "y": 232, "width": 130, "height": 34, "rangeX": 0, "rangeY": 58, "speed": 1.35, "phase": 2.1 },
         { "x": 3200, "y": 204, "width": 130, "height": 34, "rangeX": 86, "rangeY": 0, "speed": 1.7, "phase": 2.6 }
       ],
       "hazards": [
@@ -197,17 +197,17 @@
       "movingHazards": [],
       "stars": [
         { "x": 760, "y": 252 },
-        { "x": 1450, "y": 288 },
+        { "x": 1450, "y": 210 },
         { "x": 2020, "y": 274 },
-        { "x": 2680, "y": 300 },
+        { "x": 2680, "y": 210 },
         { "x": 3200, "y": 268 },
-        { "x": 3480, "y": 230 }
+        { "x": 3380, "y": 240 }
       ]
     },
     {
       "id": 5,
       "name": "锋刃回廊",
-      "hint": "移动尖刺会穿过路线，观察摆动方向再接近。",
+      "hint": "连续踏上往返与升降平台，注意桥下的移动尖刺。",
       "width": 4000,
       "recommendedTime": 41,
       "startX": 100,
@@ -230,7 +230,7 @@
       "platforms": [
         { "x": 160, "y": 100, "width": 300, "height": 44 },
         { "x": 510, "y": 150, "width": 150, "height": 38 },
-        { "x": 900, "y": 100, "width": 170, "height": 42 },
+        { "x": 975, "y": 100, "width": 170, "height": 42 },
         { "x": 1310, "y": 182, "width": 170, "height": 38 },
         { "x": 1730, "y": 100, "width": 180, "height": 42 },
         { "x": 2160, "y": 190, "width": 170, "height": 38 },
@@ -240,28 +240,29 @@
         { "x": 3850, "y": 206, "width": 200, "height": 42 }
       ],
       "movingPlatforms": [
-        { "x": 700, "y": 214, "width": 120, "height": 34, "rangeX": 88, "rangeY": 0, "speed": 1.8, "phase": 0.2 },
-        { "x": 1940, "y": 236, "width": 120, "height": 34, "rangeX": 0, "rangeY": 54, "speed": 1.55, "phase": 1.4 },
-        { "x": 2800, "y": 246, "width": 130, "height": 34, "rangeX": 100, "rangeY": 0, "speed": 1.7, "phase": 2.2 }
+        { "x": 700, "y": 214, "width": 120, "height": 34, "rangeX": 50, "rangeY": 0, "speed": 1.8, "phase": 0.2 },
+        { "x": 1940, "y": 236, "width": 120, "height": 34, "rangeX": 0, "rangeY": 30, "speed": 1.55, "phase": 1.4 },
+        { "x": 2800, "y": 246, "width": 130, "height": 34, "rangeX": 60, "rangeY": 0, "speed": 1.7, "phase": 2.2 },
+        { "x": 3650, "y": 170, "width": 120, "height": 34, "rangeX": 35, "rangeY": 0, "speed": 1.6, "phase": 0.8 }
       ],
       "hazards": [
         { "x": 1090, "y": 130, "width": 96, "height": 28 },
         { "x": 1510, "y": 130, "width": 112, "height": 28 },
         { "x": 2380, "y": 130, "width": 112, "height": 28 },
-        { "x": 3290, "y": 146, "width": 112, "height": 28 }
+        { "x": 3250, "y": 95, "width": 88, "height": 28 }
       ],
       "movingHazards": [
         { "x": 610, "y": 112, "width": 70, "height": 30, "rangeX": 62, "rangeY": 0, "speed": 2.4, "phase": 0.4 },
         { "x": 2060, "y": 110, "width": 70, "height": 30, "rangeX": 62, "rangeY": 0, "speed": 2.1, "phase": 1.1 },
-        { "x": 3560, "y": 126, "width": 76, "height": 30, "rangeX": 68, "rangeY": 0, "speed": 2.2, "phase": 2.4 }
+        { "x": 3600, "y": 85, "width": 60, "height": 24, "rangeX": 40, "rangeY": 0, "speed": 2.2, "phase": 2.4 }
       ],
       "stars": [
-        { "x": 700, "y": 284 },
+        { "x": 700, "y": 265 },
         { "x": 1310, "y": 242 },
-        { "x": 1940, "y": 306 },
-        { "x": 2570, "y": 192 },
+        { "x": 1940, "y": 275 },
+        { "x": 2570, "y": 170 },
         { "x": 3010, "y": 262 },
-        { "x": 3850, "y": 286 }
+        { "x": 3670, "y": 235 }
       ]
     },
     {
@@ -290,22 +291,23 @@
       "platforms": [
         { "x": 160, "y": 100, "width": 300, "height": 44 },
         { "x": 500, "y": 156, "width": 150, "height": 38 },
-        { "x": 860, "y": 100, "width": 160, "height": 42 },
-        { "x": 1240, "y": 196, "width": 150, "height": 38 },
+        { "x": 960, "y": 100, "width": 160, "height": 42 },
+        { "x": 1370, "y": 196, "width": 150, "height": 38 },
         { "x": 1660, "y": 100, "width": 170, "height": 42 },
         { "x": 2100, "y": 220, "width": 160, "height": 38 },
         { "x": 2500, "y": 100, "width": 170, "height": 42 },
         { "x": 2920, "y": 226, "width": 160, "height": 38 },
         { "x": 3340, "y": 120, "width": 170, "height": 42 },
         { "x": 3750, "y": 238, "width": 160, "height": 38 },
-        { "x": 4250, "y": 120, "width": 200, "height": 42 }
+        { "x": 4250, "y": 246, "width": 200, "height": 42 }
       ],
       "movingPlatforms": [
-        { "x": 680, "y": 222, "width": 120, "height": 34, "rangeX": 96, "rangeY": 0, "speed": 1.9, "phase": 0.3 },
-        { "x": 1030, "y": 246, "width": 120, "height": 34, "rangeX": 0, "rangeY": 56, "speed": 1.6, "phase": 0.8 },
-        { "x": 1860, "y": 250, "width": 120, "height": 34, "rangeX": 104, "rangeY": 0, "speed": 1.85, "phase": 1.6 },
-        { "x": 2710, "y": 268, "width": 120, "height": 34, "rangeX": 0, "rangeY": 58, "speed": 1.55, "phase": 2.1 },
-        { "x": 3550, "y": 270, "width": 120, "height": 34, "rangeX": 108, "rangeY": 0, "speed": 1.75, "phase": 2.5 }
+        { "x": 700, "y": 222, "width": 120, "height": 34, "rangeX": 55, "rangeY": 0, "speed": 1.9, "phase": 0.3 },
+        { "x": 1150, "y": 210, "width": 120, "height": 34, "rangeX": 0, "rangeY": 22, "speed": 1.6, "phase": 0.8 },
+        { "x": 1860, "y": 250, "width": 120, "height": 34, "rangeX": 60, "rangeY": 0, "speed": 1.85, "phase": 1.6 },
+        { "x": 2710, "y": 215, "width": 130, "height": 34, "rangeX": 0, "rangeY": 25, "speed": 1.55, "phase": 2.1 },
+        { "x": 3550, "y": 270, "width": 120, "height": 34, "rangeX": 65, "rangeY": 0, "speed": 1.75, "phase": 2.5 },
+        { "x": 4020, "y": 250, "width": 130, "height": 34, "rangeX": 40, "rangeY": 0, "speed": 1.5, "phase": 0.6 }
       ],
       "hazards": [
         { "x": 1080, "y": 130, "width": 110, "height": 28 },
@@ -320,13 +322,13 @@
         { "x": 3890, "y": 138, "width": 76, "height": 30, "rangeX": 82, "rangeY": 0, "speed": 2.35, "phase": 2.2 }
       ],
       "stars": [
-        { "x": 680, "y": 298 },
-        { "x": 1240, "y": 256 },
+        { "x": 700, "y": 280 },
+        { "x": 1150, "y": 245 },
         { "x": 1860, "y": 312 },
-        { "x": 2500, "y": 192 },
+        { "x": 2500, "y": 168 },
         { "x": 2920, "y": 286 },
         { "x": 3550, "y": 314 },
-        { "x": 4250, "y": 306 }
+        { "x": 4140, "y": 315 }
       ]
     }
   ]
